@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+:root {
+  --wp-primary: #2563EB;
+  --wp-primary-hover: #1D4ED8;
+  --wp-navy: #1E3A8A;
+  --wp-light-blue: #EFF6FF;
+  --wp-soft-blue: #DBEAFE;
+  --wp-white: #FFFFFF;
+  --wp-bg-page: #F8FAFC;
+  --wp-surface: #FFFFFF;
+  --wp-border: #E2E8F0;
+  --wp-text-primary: #0F172A;
+  --wp-text-secondary: #64748B;
+  --wp-success: #16A34A;
+  --wp-success-bg: #F0FDF4;
+  --wp-success-border: #BBF7D0;
+  --wp-warning: #D97706;
+  --wp-warning-bg: #FFFBEB;
+  --wp-warning-border: #FDE68A;
+  --wp-danger: #DC2626;
+  --wp-danger-bg: #FEF2F2;
+  --wp-danger-border: #FECACA;
+
+  --wp-font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --wp-font-body: 'DM Sans', system-ui, -apple-system, sans-serif;
+  --wp-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--wp-font-body);
+    color: var(--wp-text-primary);
+    background-color: var(--wp-bg-page);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--wp-bg-page);
+    color: var(--wp-text-primary);
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--wp-font-display);
+  }
+
+  .font-mono-tabular {
+    font-family: var(--wp-font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

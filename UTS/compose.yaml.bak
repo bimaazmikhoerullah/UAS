@@ -1,0 +1,287 @@
+services:
+    laravel.test:
+        build:
+            context: ./docker/8.5
+            dockerfile: Dockerfile
+            args:
+                WWWGROUP: '1000'
+                PHP_EXTENSIONS: ''
+                MYSQL_CLIENT: mysql-client
+                NODE_VERSION: '24'
+        restart: unless-stopped
+        extra_hosts:
+            - 'host.docker.internal:host-gateway'
+        ports:
+            - '${APP_PORT:-80}:80'
+            - '${VITE_PORT:-5173}:${VITE_PORT:-5173}'
+        environment:
+            WWWUSER: '1000'
+            WWWGROUP: '1000'
+            LARAVEL_SAIL: '1'
+            XDEBUG_MODE: '${SAIL_XDEBUG_MODE:-off}'
+            XDEBUG_CONFIG: '${SAIL_XDEBUG_CONFIG:-client_host=host.docker.internal}'
+            IGNITION_LOCAL_SITES_PATH: '${PWD}'
+        volumes:
+            - '.:/var/www/html'
+        networks:
+            - sail
+        depends_on:
+            mysql:
+                condition: service_healthy
+    mysql:
+        image: 'mysql:8.4'
+        restart: unless-stopped
+        ports:
+            - '${FORWARD_DB_PORT:-3306}:3306'
+        environment:
+            MYSQL_ROOT_PASSWORD: '${DB_PASSWORD}'
+            MYSQL_ROOT_HOST: '%'
+            MYSQL_DATABASE: '${DB_DATABASE}'
+            MYSQL_USER: '${DB_USERNAME}'
+            MYSQL_PASSWORD: '${DB_PASSWORD}'
+        volumes:
+            - 'sail-mysql:/var/lib/mysql'
+            - './docker/mysql/create-testing-database.sh:/docker-entrypoint-initdb.d/10-create-testing-database.sh'
+        networks:
+            - sail
+        healthcheck:
+            test:
+                - CMD-SHELL
+                - 'mysqladmin ping -h 127.0.0.1 -uroot -p"$${MYSQL_ROOT_PASSWORD}" --silent'
+            interval: 10s
+            timeout: 5s
+            retries: 10
+            start_period: 30s
+    rabbitmq:
+        image: 'rabbitmq:4.0-management-alpine'
+        restart: unless-stopped
+        ports:
+            - '${FORWARD_RABBITMQ_PORT:-5672}:5672'
+            - '${FORWARD_RABBITMQ_MGMT_PORT:-15672}:15672'
+        environment:
+            RABBITMQ_DEFAULT_USER: '${RABBITMQ_USER:-guest}'
+            RABBITMQ_DEFAULT_PASS: '${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}'
+            RABBITMQ_DEFAULT_VHOST: '${RABBITMQ_VHOST:-/}'
+        volumes:
+            - 'sail-rabbitmq:/var/lib/rabbitmq'
+        networks:
+            - sail
+        healthcheck:
+            test:
+                - CMD
+                - rabbitmq-diagnostics
+                - '-q'
+                - ping
+            interval: 10s
+            timeout: 5s
+            retries: 10
+            start_period: 30s
+    keycloak:
+        image: 'quay.io/keycloak/keycloak:26.5'
+        restart: unless-stopped
+        command:
+            - start-dev
+            - --import-realm
+        ports:
+            - '${FORWARD_KEYCLOAK_PORT:-8180}:8080'
+        environment:
+            KC_BOOTSTRAP_ADMIN_USERNAME: '${KEYCLOAK_BOOTSTRAP_ADMIN:-bootstrap-admin}'
+            KC_BOOTSTRAP_ADMIN_PASSWORD: '${KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD:-bootstrap123}'
+            KC_HTTP_ENABLED: 'true'
+            KC_HOSTNAME_STRICT: 'false'
+            KC_HEALTH_ENABLED: 'true'
+            KC_DB: dev-file
+        volumes:
+            - 'sail-keycloak:/opt/keycloak/data'
+            - './docker/keycloak/realm-warung.json:/opt/keycloak/data/import/realm-warung.json:ro'
+        networks:
+            - sail
+        healthcheck:
+            test:
+                - CMD-SHELL
+                - 'exec 3<>/dev/tcp/127.0.0.1/9000 && printf "GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" >&3 && grep -q "200 OK" <&3'
+            interval: 10s
+            timeout: 5s
+            retries: 20
+            start_period: 60s
+    keycloak-init:
+        image: 'quay.io/keycloak/keycloak:26.5'
+        restart: 'no'
+        entrypoint:
+            - /bin/bash
+            - /opt/keycloak/init/init-permanent-admin.sh
+        environment:
+            KEYCLOAK_URL: 'http://keycloak:8080'
+            KEYCLOAK_BOOTSTRAP_ADMIN: '${KEYCLOAK_BOOTSTRAP_ADMIN:-bootstrap-admin}'
+            KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD: '${KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD:-bootstrap123}'
+            KEYCLOAK_PERMANENT_ADMIN: '${KEYCLOAK_PERMANENT_ADMIN:-admin}'
+            KEYCLOAK_PERMANENT_ADMIN_PASSWORD: '${KEYCLOAK_PERMANENT_ADMIN_PASSWORD:-admin}'
+        volumes:
+            - './docker/keycloak/init-permanent-admin.sh:/opt/keycloak/init/init-permanent-admin.sh:ro'
+        networks:
+            - sail
+        depends_on:
+            keycloak:
+                condition: service_healthy
+    queue-worker:
+        build:
+            context: ./docker/8.5
+            dockerfile: Dockerfile
+            args:
+                WWWGROUP: '1000'
+                PHP_EXTENSIONS: ''
+                MYSQL_CLIENT: mysql-client
+                NODE_VERSION: '24'
+        restart: unless-stopped
+        working_dir: /var/www/html
+        command: 'php artisan queue:work --sleep=3 --tries=3 --timeout=90'
+        environment:
+            WWWUSER: '1000'
+            WWWGROUP: '1000'
+            LARAVEL_SAIL: '1'
+            SUPERVISOR_PHP_USER: root
+        volumes:
+            - '.:/var/www/html'
+        networks:
+            - sail
+        depends_on:
+            mysql:
+                condition: service_healthy
+            rabbitmq:
+                condition: service_healthy
+    order-ingestion:
+        build:
+            context: ./docker/8.5
+            dockerfile: Dockerfile
+            args:
+                WWWGROUP: '1000'
+                PHP_EXTENSIONS: ''
+                MYSQL_CLIENT: mysql-client
+                NODE_VERSION: '24'
+        restart: unless-stopped
+        working_dir: /var/www/html
+        command: 'php -S 0.0.0.0:8080 -t public'
+        ports:
+            - '8081:8080'
+        environment:
+            WWWUSER: '1000'
+            WWWGROUP: '1000'
+            LARAVEL_SAIL: '1'
+            XDEBUG_MODE: '${SAIL_XDEBUG_MODE:-off}'
+            XDEBUG_CONFIG: '${SAIL_XDEBUG_CONFIG:-client_host=host.docker.internal}'
+            IGNITION_LOCAL_SITES_PATH: '${PWD}'
+            DB_CONNECTION: mysql
+            DB_HOST: mysql
+            DB_PORT: 3306
+            DB_DATABASE: '${DB_DATABASE}'
+            DB_USERNAME: '${DB_USERNAME}'
+            DB_PASSWORD: '${DB_PASSWORD}'
+        volumes:
+            - '.:/var/www/html'
+        networks:
+            - sail
+        depends_on:
+            rabbitmq:
+                condition: service_healthy
+    transaction-consumer:
+        build:
+            context: ./docker/8.5
+            dockerfile: Dockerfile
+            args:
+                WWWGROUP: '1000'
+                PHP_EXTENSIONS: ''
+                MYSQL_CLIENT: mysql-client
+                NODE_VERSION: '24'
+        restart: unless-stopped
+        working_dir: /var/www/html
+        command: 'php artisan transactions:consume'
+        environment:
+            WWWUSER: '1000'
+            WWWGROUP: '1000'
+            LARAVEL_SAIL: '1'
+            XDEBUG_MODE: '${SAIL_XDEBUG_MODE:-off}'
+            XDEBUG_CONFIG: '${SAIL_XDEBUG_CONFIG:-client_host=host.docker.internal}'
+            IGNITION_LOCAL_SITES_PATH: '${PWD}'
+            SUPERVISOR_PHP_USER: root
+        volumes:
+            - '.:/var/www/html'
+        networks:
+            - sail
+        depends_on:
+            mysql:
+                condition: service_healthy
+            rabbitmq:
+                condition: service_healthy
+    scheduler:
+        build:
+            context: ./docker/8.5
+            dockerfile: Dockerfile
+            args:
+                WWWGROUP: '1000'
+                PHP_EXTENSIONS: ''
+                MYSQL_CLIENT: mysql-client
+                NODE_VERSION: '24'
+        restart: unless-stopped
+        working_dir: /var/www/html
+        command: 'php artisan schedule:work'
+        environment:
+            WWWUSER: '1000'
+            WWWGROUP: '1000'
+            LARAVEL_SAIL: '1'
+            SUPERVISOR_PHP_USER: root
+        volumes:
+            - '.:/var/www/html'
+        networks:
+            - sail
+        depends_on:
+            mysql:
+                condition: service_healthy
+            rabbitmq:
+                condition: service_healthy
+    supplier-consumer:
+        build:
+            context: ./docker/8.5
+            dockerfile: Dockerfile
+            args:
+                WWWGROUP: '1000'
+                PHP_EXTENSIONS: ''
+                MYSQL_CLIENT: mysql-client
+                NODE_VERSION: '24'
+        restart: unless-stopped
+        working_dir: /var/www/html
+        command: 'php artisan supplier:consume'
+        environment:
+            WWWUSER: '1000'
+            WWWGROUP: '1000'
+            LARAVEL_SAIL: '1'
+            SUPERVISOR_PHP_USER: root
+        volumes:
+            - '.:/var/www/html'
+        networks:
+            - sail
+        depends_on:
+            mysql:
+                condition: service_healthy
+            rabbitmq:
+                condition: service_healthy
+    swagger:
+        image: 'swaggerapi/swagger-ui:latest'
+        restart: unless-stopped
+        ports:
+            - '8080:8080'
+        environment:
+            SWAGGER_JSON: /swagger/openapi.yaml
+        volumes:
+            - './openapi.yaml:/swagger/openapi.yaml:ro'
+        networks:
+            - sail
+networks:
+    sail:
+        driver: bridge
+volumes:
+    sail-mysql:
+        driver: local
+    sail-rabbitmq:
+        driver: local
+    sail-keycloak:
+        driver: local

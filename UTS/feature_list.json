@@ -1,0 +1,42 @@
+{
+    "features": [
+        {
+            "id": "feat-001",
+            "name": "Transactional POS checkout and inventory integrity",
+            "description": "Preserve atomic sales, stock validation/locking, and idempotent checkout behavior through the API.",
+            "dependencies": [],
+            "status": "in-progress",
+            "acceptance_criteria": [
+                "Valid checkout creates the expected sale and inventory changes atomically.",
+                "Insufficient stock or invalid input cannot leave partial sale data.",
+                "Repeated idempotency keys do not create duplicate transactions.",
+                "Focused feature tests pass and evidence is recorded."
+            ],
+            "evidence": "2026-12-13 baseline: sail artisan test --compact = 216 passed / 2 failed (AdvancedModulesTest restaurant tables 405 vs 201; FreshSchemaIntegrityTest) — pre-existing, unrelated to checkout paths exercised. Runtime smoke (root progress.md Level 1): POST /pos/transaksi decremented stock exactly once, same Idempotency-Key replayed via Idempotent-Replay header without second decrement, insufficient-stock behavior not re-tested live. Focused checkout tests still to be re-run by name before claiming done. Reconfirm scope with the task owner before implementation."
+        },
+        {
+            "id": "feat-002",
+            "name": "Reliable asynchronous outbox delivery",
+            "description": "Verify pending outbox messages are published and handled safely across retries and failures.",
+            "dependencies": ["feat-001"],
+            "status": "not-started",
+            "acceptance_criteria": [
+                "Outbox publication behavior and retry/failure handling are covered by tests.",
+                "Focused tests pass and any broker-dependent limitations are documented."
+            ],
+            "evidence": "Candidate follow-up based on project architecture and existing outbox/broker tests."
+        },
+        {
+            "id": "feat-003",
+            "name": "API contract and frontend integration consistency",
+            "description": "Keep API responses/contracts and the Inertia/React UI aligned for the implemented flows.",
+            "dependencies": ["feat-001"],
+            "status": "not-started",
+            "acceptance_criteria": [
+                "Relevant contract and implementation behavior agree.",
+                "Frontend checks and relevant backend tests pass."
+            ],
+            "evidence": "Candidate follow-up based on the documented REST API and React frontend."
+        }
+    ]
+}
